@@ -108,5 +108,12 @@ jobs:
           Includes 7-Zip's \`7z.dll\` (GNU LGPL with the unRAR restriction), built from
           [this source](https://github.com/ip7z/7zip/tree/$SEVENZIP_COMMIT). Interface made with Slint.
           NOTES
-          gh release create "$GITHUB_REF_NAME" BloomSetup.exe BloomSetup.exe.sha256 \
-            --repo "$GITHUB_REPOSITORY" --title "Bloom ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          title="Bloom ${GITHUB_REF_NAME#v}"
+          # The release may already exist if the tag was made from GitHub's release page.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" BloomSetup.exe BloomSetup.exe.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$title" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" BloomSetup.exe BloomSetup.exe.sha256 \
+              --repo "$GITHUB_REPOSITORY" --title "$title" --notes-file notes.md
+          fi
