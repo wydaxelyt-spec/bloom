@@ -1,0 +1,11 @@
+[package]
+name = "bloom-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Archive engine for Bloom, built on 7-Zip's codec library"
+
+# Standard library only, so the engine builds and tests without downloads.
+[dependencies]
+
+[workspace]

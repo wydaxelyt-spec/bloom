@@ -1,0 +1,82 @@
+name: Windows build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # 7-Zip 26.06, the revision the engine was tested against.
+  SEVENZIP_COMMIT: d3296e39e1f1f92c7b41c0c3848e65640428d42d
+  RUSTFLAGS: -C target-feature=+crt-static
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Fetch 7-Zip source
+        run: |
+          git init sevenzip
+          git -C sevenzip fetch --depth 1 https://github.com/ip7z/7zip.git $env:SEVENZIP_COMMIT
+          git -C sevenzip checkout FETCH_HEAD
+
+      - name: Build 7z.dll
+        shell: cmd
+        working-directory: sevenzip\CPP\7zip\Bundles\Format7zF
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          nmake PLATFORM=x64
+
+      - name: Collect the library
+        run: |
+          New-Item -ItemType Directory -Force dist\licenses | Out-Null
+          $dll = Get-ChildItem sevenzip\CPP\7zip\Bundles\Format7zF -Recurse -Filter 7z.dll | Select-Object -First 1
+          if (-not $dll) { throw "7z.dll was not built" }
+          Copy-Item $dll.FullName dist\7z.dll
+          Copy-Item sevenzip\DOC\License.txt dist\licenses\7-Zip.txt
+          Copy-Item sevenzip\DOC\copying.txt dist\licenses\LGPL-2.1.txt
+          Copy-Item LICENSE dist\licenses\Bloom.txt
+          Copy-Item THIRD-PARTY.md dist\licenses\
+
+      - name: Test the engine against 7z.dll
+        run: |
+          $env:BLOOM_7Z_LIB = "$pwd\dist\7z.dll"
+          $env:BLOOM_7Z_BIN = "$env:ProgramFiles\7-Zip\7z.exe"
+          cargo test --manifest-path core\Cargo.toml
+
+      - name: Build Bloom
+        run: |
+          cargo build --release --manifest-path app\Cargo.toml
+          Copy-Item app\target\release\bloom.exe dist\
+
+      - name: Build the installer
+        run: |
+          choco install innosetup -y --no-progress
+          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe", "$env:ProgramFiles\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          & $iscc.FullName installer\bloom.iss
+          if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
+
+      - name: Install, check and uninstall
+        run: |
+          $dir = "$env:RUNNER_TEMP\BloomCheck"
+          Start-Process output\BloomSetup.exe -ArgumentList '/VERYSILENT','/CURRENTUSER','/SUPPRESSMSGBOXES',"/DIR=$dir" -Wait
+          foreach ($f in 'bloom.exe','7z.dll','licenses\7-Zip.txt') { if (-not (Test-Path "$dir\$f")) { throw "missing $f" } }
+          $app = Start-Process "$dir\bloom.exe" -PassThru
+          Start-Sleep 8
+          if ($app.HasExited) { throw "Bloom exited on start with code $($app.ExitCode)" }
+          Stop-Process $app
+          Start-Sleep 2
+          Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT' -Wait
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BloomSetup
+          path: output/BloomSetup.exe
+          if-no-files-found: error
