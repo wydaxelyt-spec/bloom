@@ -3,9 +3,10 @@
 A small, modern archive manager for Windows, written in Rust.
 
 ## Get the installer
-Every push builds `BloomSetup.exe`: open the repository's **Actions** tab, pick the latest
-**Windows build** run and download the **BloomSetup** artifact.
+Download `BloomSetup.exe` from the [latest release](https://github.com/wydaxelyt-spec/bloom/releases/latest).
 The installer is not code-signed, so Windows SmartScreen may warn: **More info → Run anyway**.
+
+To publish a new version, update the version in `installer/bloom.iss` and both `Cargo.toml` files, then push a tag such as `v0.2.0`.
 
 ## What it does
 - Opens ZIP, 7z, RAR/RAR5, ISO, TAR, GZ, BZ2, XZ, Zstandard, CAB, WIM and the other formats
